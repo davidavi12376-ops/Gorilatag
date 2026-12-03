@@ -1,6 +1,4 @@
-(Este script foi desenvolvido pelo k4 para jogos de gorilla tag este script n foi pensado para jogos universais de gorila tag mas pega em alguns)
-se você está vendo esse read me você e muito besta pra pegar esse script modificar e coloca seus créditos por que é muito simples tenha vergonha na cara vc e um skid de bosta 
-
+----PARA DE SKIDAR SEU BESTA FICA ACESSANDO OS README DOS SCRITPS ATOA ESSE E MUITO SIMPLES PRA QUE COPIAR E PEGAR CREDITOS ?
 
 repeat task.wait() until game:IsLoaded()
 
