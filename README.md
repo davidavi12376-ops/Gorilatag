@@ -2,45 +2,59 @@
 se você está vendo esse read me você e muito besta pra pegar esse script modificar e coloca seus créditos por que é muito simples tenha vergonha na cara vc e um skid de bosta 
 
 
+repeat task.wait() until game:IsLoaded()
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
-local UIS = game:GetService("UserInputService")
+local UserInputService = game:GetService("UserInputService")
 local VirtualUser = game:GetService("VirtualUser")
+local HttpService = game:GetService("HttpService")
+local Workspace = game:GetService("Workspace")
 
-local Player = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
 
---limpar
-if getgenv and getgenv().ApeVanguardCleanup then
-    pcall(getgenv().ApeVanguardCleanup)
+--==================================================
+-- ENVIRONMENT
+--==================================================
+
+local Env = getgenv and getgenv() or _G
+
+if Env.APE_VANGUARD_CLEANUP then
+    pcall(Env.APE_VANGUARD_CLEANUP)
 end
 
-local Connections = {}
 local Running = true
+local Connections = {}
+local Highlights = {}
+local OriginalCollision = {}
+local OriginalGraphics = {}
+local OriginalMovement = {}
+local GraphicsObjects = {}
 
-local function Connect(signal, callback)
-    local connection = signal:Connect(callback)
-    table.insert(Connections, connection)
-    return connection
-end
+--==================================================
+-- CONFIGURATION
+--==================================================
 
--- configuração 
-local Config = {
+local Defaults = {
     ESP = false,
+
     Fullbright = false,
     ForceFOV = false,
     FOV = 100,
 
     Speed = false,
     SpeedValue = 60,
+
     Jump = false,
     JumpValue = 100,
+
     AirSpeed = false,
     AirSpeedValue = 60,
     AirControl = true,
 
     Noclip = false,
+
     WallClimb = false,
     ClimbSpeed = 35,
 
@@ -59,37 +73,64 @@ local Config = {
     FPSCounter = false
 }
 
--- características 
-local Character
-local Humanoid
-local Root
+local Config = table.clone(Defaults)
 
-local function UpdateCharacter(char)
-    Character = char
-    Humanoid = char:WaitForChild("Humanoid", 10)
-    Root = char:WaitForChild("HumanoidRootPart", 10)
+local function ResetTable(target, source)
+    table.clear(target)
+
+    for key, value in pairs(source) do
+        target[key] = value
+    end
 end
 
-if Player.Character then
-    task.spawn(UpdateCharacter, Player.Character)
+--==================================================
+-- NOTIFICATIONS
+--==================================================
+
+local Fluent
+
+local function Notify(title, content, duration)
+    if Fluent then
+        pcall(function()
+            Fluent:Notify({
+                Title = title,
+                Content = content,
+                Duration = duration or 4
+            })
+        end)
+    end
 end
 
-Connect(Player.CharacterAdded, UpdateCharacter)
+--==================================================
+-- FLUENT LIBRARY
+--==================================================
 
--- FLUENT
-local Fluent = loadstring(game:HttpGet(
-    "https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"
-))()
+local success, result = pcall(function()
+    return loadstring(game:HttpGet(
+        "https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"
+    ))()
+end)
+
+if not success or not result then
+    warn("[APE VANGUARD] Failed to load Fluent.")
+    return
+end
+
+Fluent = result
 
 local Window = Fluent:CreateWindow({
-    Title = "🦍 gorila tag ",
-    SubTitle = "versao V6.01",
+    Title = "APE VANGUARD HUB",
+    SubTitle = "V7.1 ULTIMATE",
     TabWidth = 160,
-    Size = UDim2.fromOffset(580, 500),
+    Size = UDim2.fromOffset(580, 460),
     Acrylic = false,
     Theme = "Dark",
     MinimizeKey = Enum.KeyCode.RightControl
 })
+
+--==================================================
+-- TABS
+--==================================================
 
 local Tabs = {
     Visual = Window:AddTab({
@@ -102,289 +143,270 @@ local Tabs = {
         Icon = "user"
     }),
 
-    Noclip = Window:AddTab({
-        Title = "Noclip",
-        Icon = "ghost"
+    Movement = Window:AddTab({
+        Title = "Movement",
+        Icon = "zap"
     }),
 
-    Climb = Window:AddTab({
-        Title = "Wall Climb",
-        Icon = "mountain"
-    }),
-
-    Survive = Window:AddTab({
+    Survival = Window:AddTab({
         Title = "Sobrevivência",
         Icon = "shield"
     }),
 
-    FPS = Window:AddTab({
-        Title = "FPS Boost",
-        Icon = "zap"
+    Performance = Window:AddTab({
+        Title = "Performance",
+        Icon = "gauge"
     }),
 
-    Config = Window:AddTab({
+    Configurations = Window:AddTab({
         Title = "Configurações",
         Icon = "settings"
     })
 }
 
--- valores
+--==================================================
+-- CHARACTER SYSTEM
+--==================================================
+
+local Character
+local Humanoid
+local RootPart
+
+local function GetCharacter()
+    Character = LocalPlayer.Character
+
+    if not Character then
+        return false
+    end
+
+    Humanoid = Character:FindFirstChildOfClass("Humanoid")
+    RootPart = Character:FindFirstChild("HumanoidRootPart")
+
+    return Humanoid ~= nil and RootPart ~= nil
+end
+
+local function SaveMovement()
+    if not GetCharacter() then
+        return
+    end
+
+    OriginalMovement = {
+        WalkSpeed = Humanoid.WalkSpeed,
+        JumpPower = Humanoid.JumpPower,
+        JumpHeight = Humanoid.JumpHeight,
+        UseJumpPower = Humanoid.UseJumpPower
+    }
+end
+
+local function RestoreMovement()
+    if not Humanoid or not Humanoid.Parent then
+        return
+    end
+
+    if OriginalMovement.WalkSpeed then
+        Humanoid.WalkSpeed = OriginalMovement.WalkSpeed
+    end
+
+    if OriginalMovement.UseJumpPower ~= nil then
+        Humanoid.UseJumpPower = OriginalMovement.UseJumpPower
+    end
+
+    if OriginalMovement.JumpPower then
+        Humanoid.JumpPower = OriginalMovement.JumpPower
+    end
+
+    if OriginalMovement.JumpHeight then
+        Humanoid.JumpHeight = OriginalMovement.JumpHeight
+    end
+end
+
+local function OnCharacterAdded(char)
+    Character = char
+
+    task.wait(1)
+
+    if not Running then
+        return
+    end
+
+    GetCharacter()
+    SaveMovement()
+
+    if Config.Noclip then
+        table.clear(OriginalCollision)
+    end
+end
+
+table.insert(Connections, LocalPlayer.CharacterAdded:Connect(OnCharacterAdded))
+
+if LocalPlayer.Character then
+    OnCharacterAdded(LocalPlayer.Character)
+end
+
+--==================================================
+-- ESP SYSTEM
+--==================================================
+
+local function RemoveESP()
+    for model, highlight in pairs(Highlights) do
+        pcall(function()
+            highlight:Destroy()
+        end)
+
+        Highlights[model] = nil
+    end
+end
+
+local function IsPlayerCharacter(model)
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player.Character == model then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function AddESP(model)
+    if not Config.ESP then
+        return
+    end
+
+    if not model:IsA("Model") then
+        return
+    end
+
+    if model == Character or IsPlayerCharacter(model) then
+        return
+    end
+
+    if not model:FindFirstChildOfClass("Humanoid") then
+        return
+    end
+
+    if Highlights[model] then
+        return
+    end
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "APE_ESP"
+    highlight.FillColor = Color3.fromRGB(255, 50, 50)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.65
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = model
+    highlight.Parent = model
+
+    Highlights[model] = highlight
+end
+
+local function UpdateESP()
+    if not Config.ESP then
+        RemoveESP()
+        return
+    end
+
+    for _, object in ipairs(Workspace:GetDescendants()) do
+        if object:IsA("Model") then
+            AddESP(object)
+        end
+    end
+end
+
+--==================================================
+-- FULLBRIGHT & LIGHTING
+--==================================================
+
 local OriginalLighting = {
     Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
     Brightness = Lighting.Brightness,
     GlobalShadows = Lighting.GlobalShadows,
     FogEnd = Lighting.FogEnd
 }
 
-local OriginalFOV = Camera.FieldOfView
-
--funções de salvamento
-local function SafeAdd(fn)
-    local success, err = pcall(fn)
-
-    if not success then
-        warn("[gorila tag ] UI ERROR:", err)
-    end
-end
-
--- sistema de dash
-local DashReady = true
-
-local function DoDash()
-    if not DashReady or not Root or not Humanoid then
-        return
-    end
-
-    if Humanoid.Health <= 0 then
-        return
-    end
-
-    DashReady = false
-
-    local direction = Humanoid.MoveDirection
-
-    if direction.Magnitude < 0.1 then
-        direction = Root.CFrame.LookVector
-    end
-
-    local velocity = Instance.new("BodyVelocity")
-    velocity.Name = "ApeDashVelocity"
-    velocity.MaxForce = Vector3.new(100000, 0, 100000)
-    velocity.Velocity = direction.Unit * Config.DashSpeed
-    velocity.Parent = Root
-
-    task.delay(0.2, function()
-        if velocity then
-            velocity:Destroy()
-        end
-    end)
-
-    task.delay(Config.DashCooldown, function()
-        DashReady = true
-    end)
-end
-
-—Gui pra celular 
-
-local DashGUI = Instance.new("ScreenGui")
-DashGUI.Name = "ApeVanguardMobile"
-DashGUI.ResetOnSpawn = false
-
-pcall(function()
-    DashGUI.Parent = game:GetService("CoreGui")
-end)
-
-if not DashGUI.Parent then
-    DashGUI.Parent = Player:WaitForChild("PlayerGui")
-end
-
-local DashButton = Instance.new("TextButton")
-DashButton.Name = "DashButton"
-DashButton.Size = UDim2.fromOffset(75, 75)
-DashButton.Position = UDim2.new(1, -95, 0.65, 0)
-DashButton.AnchorPoint = Vector2.new(0, 0)
-DashButton.BackgroundColor3 = Color3.fromRGB(100, 60, 180)
-DashButton.Text = "DASH"
-DashButton.TextColor3 = Color3.new(1, 1, 1)
-DashButton.TextSize = 17
-DashButton.Font = Enum.Font.GothamBold
-DashButton.Parent = DashGUI
-
-local Corner = Instance.new("UICorner")
-Corner.CornerRadius = UDim.new(1, 0)
-Corner.Parent = DashButton
-
-DashButton.
-
---full bright 
-
-local function SetFullbright(enabled)
-    if enabled then
+local function ApplyLighting()
+    if Config.Fullbright then
         Lighting.Ambient = Color3.new(1, 1, 1)
         Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
         Lighting.Brightness = 3
-        Lighting.GlobalShadows = false
-        Lighting.FogEnd = 100000
     else
         Lighting.Ambient = OriginalLighting.Ambient
+        Lighting.OutdoorAmbient = OriginalLighting.OutdoorAmbient
         Lighting.Brightness = OriginalLighting.Brightness
-        Lighting.GlobalShadows = OriginalLighting.GlobalShadows
+    end
+
+    Lighting.GlobalShadows =
+        (Config.Fullbright or Config.DisableShadows)
+        and false
+        or OriginalLighting.GlobalShadows
+
+    if Config.Fullbright or Config.DisableFog then
+        Lighting.FogEnd = 100000
+    else
         Lighting.FogEnd = OriginalLighting.FogEnd
     end
 end
 
--- esp
-
-local ESPObjects = {}
-
-local function RemoveESP()
-    for model, highlight in pairs(ESPObjects) do
-        if highlight then
-            highlight:Destroy()
-        end
-
-        ESPObjects[model] = nil
-    end
-end
-
-local function AddESP(model)
-    if not Config.ESP then return end
-    if model == Character then return end
-    if not model:IsA("Model") then return end
-    if Players:GetPlayerFromCharacter(model) then return end
-    if not model:FindFirstChildOfClass("Humanoid") then return end
-    if ESPObjects[model] then return end
-
-    local highlight = Instance.new("Highlight")
-    highlight.Name = "ApeESP"
-    highlight.FillColor = Color3.fromRGB(255, 40, 40)
-    highlight.OutlineColor = Color3.new(1, 1, 1)
-    highlight.FillTransparency = 0.5
-    highlight.Adornee = model
-    highlight.Parent = model
-
-    ESPObjects[model] = highlight
-end
-
-task.spawn(function()
-    while Running do
-        if Config.ESP then
-            for _, object in ipairs(workspace:GetDescendants()) do
-                if object:IsA("Model") then
-                    AddESP(object)
-                end
-            end
-        else
-            RemoveESP()
-        end
-
-        task.wait(2)
-    end
-end)
-
--- colisões 
-
-local OriginalCollision = {}
+--==================================================
+-- NOC CLIP
+--==================================================
 
 local function SetNoclip(enabled)
     Config.Noclip = enabled
 
-    if not Character then return end
-
-    if enabled then
-        for _, part in ipairs(Character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                if OriginalCollision[part] == nil then
-                    OriginalCollision[part] = part.CanCollide
-                end
-
-                part.CanCollide = false
-            end
-        end
-    else
+    if not enabled then
         for part, original in pairs(OriginalCollision) do
             if part and part.Parent then
-                part.CanCollide = original
+                pcall(function()
+                    part.CanCollide = original
+                end)
+            end
+        end
+
+        table.clear(OriginalCollision)
+    end
+end
+
+local function UpdateNoclip()
+    if not Config.Noclip or not GetCharacter() then
+        return
+    end
+
+    for _, part in ipairs(Character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            if OriginalCollision[part] == nil then
+                OriginalCollision[part] = part.CanCollide
             end
 
-            OriginalCollision[part] = nil
+            part.CanCollide = false
         end
     end
 end
 
--- fps boost
-
-local OriginalProperties = {}
+--==================================================
+-- GRAPHICS OPTIMIZATION
+--==================================================
 
 local function SaveProperty(object, property)
-    if not OriginalProperties[object] then
-        OriginalProperties[object] = {}
+    if not OriginalGraphics[object] then
+        OriginalGraphics[object] = {}
     end
 
-    if OriginalProperties[object][property] == nil then
+    if OriginalGraphics[object][property] == nil then
         local success, value = pcall(function()
             return object[property]
         end)
 
         if success then
-            OriginalProperties[object][property] = value
+            OriginalGraphics[object][property] = value
         end
-    end
-end
-
-local function ChangeProperty(object, property, value)
-    SaveProperty(object, property)
-
-    pcall(function()
-        object[property] = value
-    end)
-end
-
-local function OptimizeObject(object)
-    if Config.RemoveTextures then
-        if object:IsA("MeshPart") then
-            ChangeProperty(object, "TextureID", "")
-        elseif object:IsA("SpecialMesh") then
-            ChangeProperty(object, "TextureId", "")
-        end
-    end
-
-    if Config.RemoveDecals then
-        if object:IsA("Decal") or object:IsA("Texture") then
-            ChangeProperty(object, "Transparency", 1)
-        end
-    end
-
-    if Config.DisableParticles then
-        if object:IsA("ParticleEmitter")
-        or object:IsA("Trail")
-        or object:IsA("Beam") then
-            ChangeProperty(object, "Enabled", false)
-        end
-    end
-
-    if Config.FPSBoost and object:IsA("BasePart") then
-        ChangeProperty(object, "Material", Enum.Material.SmoothPlastic)
-        ChangeProperty(object, "Reflectance", 0)
-    end
-end
-
-local function ApplyFPSBoost()
-    for _, object in ipairs(workspace:GetDescendants()) do
-        OptimizeObject(object)
-    end
-
-    if Config.DisableShadows then
-        Lighting.GlobalShadows = false
-    end
-
-    if Config.DisableFog then
-        Lighting.FogEnd = 100000
     end
 end
 
 local function RestoreGraphics()
-    for object, properties in pairs(OriginalProperties) do
+    for object, properties in pairs(OriginalGraphics) do
         if object and object.Parent then
             for property, value in pairs(properties) do
                 pcall(function()
@@ -394,75 +416,316 @@ local function RestoreGraphics()
         end
     end
 
-    table.clear(OriginalProperties)
-
-    Lighting.GlobalShadows = OriginalLighting.GlobalShadows
-    Lighting.FogEnd = OriginalLighting.FogEnd
+    table.clear(OriginalGraphics)
 end
 
--- ant afk 
+local function ApplyGraphics()
+    RestoreGraphics()
 
-Connect(Player.Idled, function()
-    if Config.AntiAFK then
-        pcall(function()
-            VirtualUser:CaptureController()
-            VirtualUser:ClickButton2(Vector2.new())
-        end)
+    for _, object in ipairs(Workspace:GetDescendants()) do
+        if Config.FPSBoost then
+            if object:IsA("BasePart") then
+                SaveProperty(object, "Material")
+                SaveProperty(object, "Reflectance")
+
+                object.Material = Enum.Material.SmoothPlastic
+                object.Reflectance = 0
+            end
+        end
+
+        if Config.RemoveTextures then
+            if object:IsA("Texture") or object:IsA("Decal") then
+                SaveProperty(object, "Transparency")
+                object.Transparency = 1
+            end
+        end
+
+        if Config.RemoveDecals and object:IsA("Decal") then
+            SaveProperty(object, "Transparency")
+            object.Transparency = 1
+        end
+
+        if Config.DisableParticles then
+            if object:IsA("ParticleEmitter")
+                or object:IsA("Trail")
+                or object:IsA("Smoke")
+                or object:IsA("Fire")
+                or object:IsA("Sparkles") then
+
+                SaveProperty(object, "Enabled")
+                object.Enabled = false
+            end
+        end
     end
-end)
 
--- input
+    ApplyLighting()
+end
 
-Connect(UIS.InputBegan, function(input, processed)
-    if processed then return end
+--==================================================
+-- DASH SYSTEM
+--==================================================
+
+local LastDash = 0
+
+local function Dash()
+    if not GetCharacter() then
+        return
+    end
+
+    if os.clock() - LastDash < Config.DashCooldown then
+        return
+    end
+
+    LastDash = os.clock()
+
+    local camera = Workspace.CurrentCamera
+
+    if not camera then
+        return
+    end
+
+    local direction = camera.CFrame.LookVector
+    local horizontal = Vector3.new(direction.X, 0, direction.Z)
+
+    if horizontal.Magnitude <= 0 then
+        return
+    end
+
+    horizontal = horizontal.Unit
+
+    local currentVelocity = RootPart.AssemblyLinearVelocity
+
+    RootPart.AssemblyLinearVelocity = Vector3.new(
+        horizontal.X * Config.DashSpeed,
+        currentVelocity.Y,
+        horizontal.Z * Config.DashSpeed
+    )
+end
+
+--==================================================
+-- MOBILE DASH BUTTON
+--==================================================
+
+local DashGui
+
+local function CreateDashButton()
+    if not UserInputService.TouchEnabled then
+        return
+    end
+
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+    if playerGui:FindFirstChild("APE_DASH_GUI") then
+        playerGui.APE_DASH_GUI:Destroy()
+    end
+
+    DashGui = Instance.new("ScreenGui")
+    DashGui.Name = "APE_DASH_GUI"
+    DashGui.ResetOnSpawn = false
+    DashGui.Parent = playerGui
+
+    local button = Instance.new("TextButton")
+    button.Name = "DashButton"
+    button.Size = UDim2.fromOffset(75, 75)
+    button.Position = UDim2.new(1, -110, 1, -190)
+    button.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    button.BackgroundTransparency = 0.1
+    button.Text = "DASH"
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.TextSize = 18
+    button.Font = Enum.Font.GothamBold
+    button.Parent = DashGui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(1, 0)
+    corner.Parent = button
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(130, 90, 255)
+    stroke.Thickness = 2
+    stroke.Parent = button
+
+    button.Activated:Connect(Dash)
+end
+
+CreateDashButton()
+
+--==================================================
+-- WALL CLIMB
+--==================================================
+
+local function WallClimb()
+    if not Config.WallClimb or not GetCharacter() then
+        return
+    end
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {Character}
+
+    local camera = Workspace.CurrentCamera
+
+    if not camera then
+        return
+    end
+
+    local direction = camera.CFrame.LookVector * 3
+
+    local result = Workspace:Raycast(
+        RootPart.Position,
+        direction,
+        params
+    )
+
+    if result then
+        local velocity = RootPart.AssemblyLinearVelocity
+
+        RootPart.AssemblyLinearVelocity = Vector3.new(
+            velocity.X,
+            Config.ClimbSpeed,
+            velocity.Z
+        )
+    end
+end
+
+--==================================================
+-- FPS COUNTER
+--==================================================
+
+local FPS = 0
+local FrameCount = 0
+local LastFPSUpdate = os.clock()
+
+local FPSGui
+local FPSLabel
+
+local function CreateFPSCounter()
+    if FPSGui then
+        FPSGui:Destroy()
+        FPSGui = nil
+    end
+
+    if not Config.FPSCounter then
+        return
+    end
+
+    FPSGui = Instance.new("ScreenGui")
+    FPSGui.Name = "APE_FPS_COUNTER"
+    FPSGui.ResetOnSpawn = false
+    FPSGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+    FPSLabel = Instance.new("TextLabel")
+    FPSLabel.Size = UDim2.fromOffset(150, 35)
+    FPSLabel.Position = UDim2.fromOffset(15, 15)
+    FPSLabel.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+    FPSLabel.BackgroundTransparency = 0.15
+    FPSLabel.TextColor3 = Color3.fromRGB(100, 255, 140)
+    FPSLabel.TextSize = 16
+    FPSLabel.Font = Enum.Font.GothamBold
+    FPSLabel.Text = "FPS: --"
+    FPSLabel.Parent = FPSGui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = FPSLabel
+end
+
+table.insert(Connections, RunService.RenderStepped:Connect(function()
+    if not Running or not Config.FPSCounter then
+        return
+    end
+
+    FrameCount += 1
+
+    local now = os.clock()
+
+    if now - LastFPSUpdate >= 1 then
+        FPS = FrameCount
+        FrameCount = 0
+        LastFPSUpdate = now
+
+        if FPSLabel then
+            FPSLabel.Text = "FPS: " .. tostring(FPS)
+        end
+    end
+end))
+
+--==================================================
+-- ANTI AFK
+--==================================================
+
+table.insert(Connections, LocalPlayer.Idled:Connect(function()
+    if not Running or not Config.AntiAFK then
+        return
+    end
+
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end)
+end))
+
+--==================================================
+-- INPUT
+--==================================================
+
+table.insert(Connections, UserInputService.InputBegan:Connect(function(input, processed)
+    if processed or not Running then
+        return
+    end
 
     if input.KeyCode == Enum.KeyCode.Q then
-        DoDash()
+        Dash()
     elseif input.KeyCode == Enum.KeyCode.N then
         SetNoclip(not Config.Noclip)
     elseif input.KeyCode == Enum.KeyCode.E then
         Config.ESP = not Config.ESP
+        UpdateESP()
     end
-end)
+end))
 
--- menu de movimentos
+--==================================================
+-- MOVEMENT LOOP
+--==================================================
 
-Connect(RunService.Heartbeat, function()
-    if not Running then return end
-    if not Character or not Humanoid or not Root then return end
-    if Humanoid.Health <= 0 then return end
+local SpeedApplied = false
+local JumpApplied = false
 
-    -- NOCLIP
-    if Config.Noclip then
-        for _, part in ipairs(Character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                if OriginalCollision[part] == nil then
-                    OriginalCollision[part] = part.CanCollide
-                end
+table.insert(Connections, RunService.Heartbeat:Connect(function()
+    if not Running then
+        return
+    end
 
-                part.CanCollide = false
-            end
-        end
+    if not GetCharacter() then
+        return
     end
 
     -- SPEED
     if Config.Speed then
         Humanoid.WalkSpeed = Config.SpeedValue
+        SpeedApplied = true
+    elseif SpeedApplied then
+        RestoreMovement()
+        SpeedApplied = false
     end
 
     -- JUMP
     if Config.Jump then
         Humanoid.UseJumpPower = true
         Humanoid.JumpPower = Config.JumpValue
+        JumpApplied = true
+    elseif JumpApplied then
+        RestoreMovement()
+        JumpApplied = false
     end
 
     -- AIR SPEED
     if Config.AirSpeed and Humanoid.FloorMaterial == Enum.Material.Air then
-        local velocity = Root.AssemblyLinearVelocity
+        local velocity = RootPart.AssemblyLinearVelocity
         local direction = Humanoid.MoveDirection
 
-        if direction.Magnitude > 0.05 then
-            Root.AssemblyLinearVelocity = Vector3.new(
+        if direction.Magnitude > 0 then
+            RootPart.AssemblyLinearVelocity = Vector3.new(
                 direction.X * Config.AirSpeedValue,
                 velocity.Y,
                 direction.Z * Config.AirSpeedValue
@@ -470,396 +733,802 @@ Connect(RunService.Heartbeat, function()
         end
     end
 
-    -- WALL CLIMB
-    if Config.WallClimb then
-        local direction = Root.CFrame.LookVector
+    -- AIR CONTROL
+    if Config.AirControl and Humanoid.FloorMaterial == Enum.Material.Air then
+        local direction = Humanoid.MoveDirection
 
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = {Character}
+        if direction.Magnitude > 0 then
+            local velocity = RootPart.AssemblyLinearVelocity
 
-        local result = workspace:Raycast(
-            Root.Position,
-            direction * 3,
-            params
-        )
-
-        if result then
-            local velocity = Root.AssemblyLinearVelocity
-
-            Root.AssemblyLinearVelocity = Vector3.new(
-                velocity.X,
-                Config.ClimbSpeed,
-                velocity.Z
+            RootPart.AssemblyLinearVelocity = Vector3.new(
+                direction.X * math.max(velocity.Magnitude, 0),
+                velocity.Y,
+                direction.Z * math.max(velocity.Magnitude, 0)
             )
         end
     end
-end)
 
+    -- NOCLIP
+    UpdateNoclip()
+
+    -- WALL CLIMB
+    WallClimb()
+end))
+
+--==================================================
 -- FOV
+--==================================================
 
-Connect(RunService.RenderStepped, function()
-    if Config.ForceFOV and Camera then
-        Camera.FieldOfView = Config.FOV
+local OriginalFOV = Workspace.CurrentCamera
+    and Workspace.CurrentCamera.FieldOfView
+    or 70
+
+table.insert(Connections, RunService.RenderStepped:Connect(function()
+    if not Running then
+        return
+    end
+
+    local camera = Workspace.CurrentCamera
+
+    if not camera then
+        return
+    end
+
+    if Config.ForceFOV then
+        camera.FieldOfView = Config.FOV
+    end
+end))
+
+--==================================================
+-- ESP SCANNER
+--==================================================
+
+task.spawn(function()
+    while Running do
+        if Config.ESP then
+            pcall(UpdateESP)
+        end
+
+        task.wait(2)
     end
 end)
 
+--==================================================
+-- CONFIGURATION MANAGER
+--==================================================
 
--- visual do menu 
+local ConfigFolder = "ApeVanguard"
+local ConfigPath = ConfigFolder .. "/Configs"
 
-SafeAdd(function()
-    Tabs.Visual:AddToggle("ESP", {
-        Title = "ESP de Monstros",
-        Default = false
-    }):OnChanged(function(v)
-        Config.ESP = v
-    end)
-end)
+local SelectedConfig = nil
+local ConfigDropdown
 
-SafeAdd(function()
-    Tabs.Visual:AddToggle("Fullbright", {
-        Title = "Fullbright",
-        Default = false
-    }):OnChanged(SetFullbright)
-end)
+local function FileSystemAvailable()
+    return type(makefolder) == "function"
+        and type(isfolder) == "function"
+        and type(writefile) == "function"
+        and type(readfile) == "function"
+        and type(listfiles) == "function"
+end
 
-SafeAdd(function()
-    Tabs.Visual:AddToggle("FOV", {
-        Title = "Forçar FOV",
-        Default = false
-    }):OnChanged(function(v)
-        Config.ForceFOV = v
-    end)
-end)
+local function PrepareFolders()
+    if not FileSystemAvailable() then
+        return false
+    end
 
-SafeAdd(function()
-    Tabs.Visual:AddSlider("FOVValue", {
-        Title = "Campo de visão",
-        Default = 100,
-        Min = 30,
-        Max = 120,
-        Rounding = 0
-    }):OnChanged(function(v)
-        Config.FOV = v
-    end)
-end)
+    pcall(function()
+        if not isfolder(ConfigFolder) then
+            makefolder(ConfigFolder)
+        end
 
--- menu local
-
-SafeAdd(function()
-    Tabs.Player:AddToggle("Speed", {
-        Title = "Speed",
-        Default = false
-    }):OnChanged(function(v)
-        Config.Speed = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddSlider("SpeedValue", {
-        Title = "Velocidade",
-        Default = 60,
-        Min = 16,
-        Max = 150
-    }):OnChanged(function(v)
-        Config.SpeedValue = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddToggle("Jump", {
-        Title = "Jump Boost",
-        Default = false
-    }):OnChanged(function(v)
-        Config.Jump = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddSlider("JumpValue", {
-        Title = "Força do pulo",
-        Default = 100,
-        Min = 25,
-        Max = 200
-    }):OnChanged(function(v)
-        Config.JumpValue = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddToggle("AirSpeed", {
-        Title = "Air Speed",
-        Default = false
-    }):OnChanged(function(v)
-        Config.AirSpeed = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddSlider("AirSpeedValue", {
-        Title = "Velocidade no ar",
-        Default = 60,
-        Min = 16,
-        Max = 150
-    }):OnChanged(function(v)
-        Config.AirSpeedValue = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddToggle("AirControl", {
-        Title = "Air Control",
-        Default = true
-    }):OnChanged(function(v)
-        Config.AirControl = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddButton({
-        Title = "Executar Dash",
-        Callback = DoDash
-    })
-end)
-
-SafeAdd(function()
-    Tabs.Player:AddSlider("DashSpeed", {
-        Title = "Força do Dash",
-        Default = 150,
-        Min = 50,
-        Max = 300
-    }):OnChanged(function(v)
-        Config.DashSpeed = v
-    end)
-end)
-
--- menu do noclip
-
-SafeAdd(function()
-    Tabs.Noclip:AddToggle("Noclip", {
-        Title = "Ativar Noclip",
-        Default = false
-    }):OnChanged(SetNoclip)
-end)
-
-SafeAdd(function()
-    Tabs.Noclip:AddParagraph({
-        Title = "Noclip",
-        Content = "Gerencia as colisões locais do personagem."
-    })
-end)
-
--- menu do wallclimb
-
-SafeAdd(function()
-    Tabs.Climb:AddToggle("WallClimb", {
-        Title = "Ativar Wall Climb",
-        Default = false
-    }):OnChanged(function(v)
-        Config.WallClimb = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Climb:AddSlider("ClimbSpeed", {
-        Title = "Velocidade de escalada",
-        Default = 35,
-        Min = 5,
-        Max = 100
-    }):OnChanged(function(v)
-        Config.ClimbSpeed = v
-    end)
-end)
-
--- menu sobrevivência 
-
-SafeAdd(function()
-    Tabs.Survive:AddToggle("AntiAFK", {
-        Title = "Anti AFK",
-        Default = true
-    }):OnChanged(function(v)
-        Config.AntiAFK = v
-    end)
-end)
-
-SafeAdd(function()
-    Tabs.Survive:AddParagraph({
-        Title = "Monitoramento",
-        Content = "Recursos de sobrevivência dependem da implementação do servidor."
-    })
-end)
-
--- menu de fps boost 
-
-SafeAdd(function()
-    Tabs.FPS:AddToggle("FPSBoost", {
-        Title = "Low Graphics",
-        Default = false
-    }):OnChanged(function(v)
-        Config.FPSBoost = v
-
-        if v then
-            ApplyFPSBoost()
-        else
-            RestoreGraphics()
+        if not isfolder(ConfigPath) then
+            makefolder(ConfigPath)
         end
     end)
-end)
 
-SafeAdd(function()
-    Tabs.FPS:AddToggle("Textures", {
-        Title = "Remove Textures",
-        Default = false
-    }):OnChanged(function(v)
-        Config.RemoveTextures = v
-        ApplyFPSBoost()
-    end)
-end)
+    return isfolder(ConfigPath)
+end
 
-SafeAdd(function()
-    Tabs.FPS:AddToggle("Decals", {
-        Title = "Remove Decals",
-        Default = false
-    }):OnChanged(function(v)
-        Config.RemoveDecals = v
-        ApplyFPSBoost()
-    end)
-end)
+local function SanitizeName(name)
+    if type(name) ~= "string" then
+        return nil
+    end
 
-SafeAdd(function()
-    Tabs.FPS:AddToggle("Shadows", {
-        Title = "Disable Shadows",
-        Default = false
-    }):OnChanged(function(v)
-        Config.DisableShadows = v
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    name = name:gsub("[^%w_%- ]", "")
+    name = name:gsub("%s+", "_")
+    name = name:sub(1, 40)
 
-        Lighting.GlobalShadows = not v
-    end)
-end)
+    if name == "" then
+        return nil
+    end
 
-SafeAdd(function()
-    Tabs.FPS:AddToggle("Particles", {
-        Title = "Disable Particles",
-        Default = false
-    }):OnChanged(function(v)
-        Config.DisableParticles = v
-        ApplyFPSBoost()
-    end)
-end)
+    return name
+end
 
-SafeAdd(function()
-    Tabs.FPS:AddToggle("Fog", {
-        Title = "Disable Fog",
-        Default = false
-    }):OnChanged(function(v)
-        Config.DisableFog = v
+local function GetConfigFiles()
+    if not PrepareFolders() then
+        return {}
+    end
 
-        if v then
-            Lighting.FogEnd = 100000
-        else
-            Lighting.FogEnd = OriginalLighting.FogEnd
+    local files = {}
+
+    local success, result = pcall(listfiles, ConfigPath)
+
+    if not success or type(result) ~= "table" then
+        return files
+    end
+
+    for _, path in ipairs(result) do
+        local name = path:match("([^/\\]+)%.json$")
+
+        if name then
+            table.insert(files, name)
         end
+    end
+
+    table.sort(files)
+
+    return files
+end
+
+local function UpdateDropdown()
+    local files = GetConfigFiles()
+
+    if ConfigDropdown then
+        pcall(function()
+            ConfigDropdown:SetValues(files)
+        end)
+    end
+
+    return files
+end
+
+local function SaveNamedConfig(name)
+    if not PrepareFolders() then
+        Notify("Configurações", "Seu executor não oferece suporte ao salvamento de arquivos.", 5)
+        return false
+    end
+
+    name = SanitizeName(name)
+
+    if not name then
+        Notify("Configurações", "Digite um nome válido.", 4)
+        return false
+    end
+
+    local path = ConfigPath .. "/" .. name .. ".json"
+
+    local success, encoded = pcall(function()
+        return HttpService:JSONEncode(Config)
     end)
-end)
 
-SafeAdd(function()
-    Tabs.FPS:AddButton({
-        Title = "Potato Mode",
-        Callback = function()
-            Config.FPSBoost = true
-            Config.RemoveTextures = true
-            Config.RemoveDecals = true
-            Config.DisableShadows = true
-            Config.DisableParticles = true
-            Config.DisableFog = true
+    if not success then
+        Notify("Erro", "Não foi possível converter a configuração.", 4)
+        return false
+    end
 
-            ApplyFPSBoost()
+    local saved, err = pcall(writefile, path, encoded)
+
+    if not saved then
+        Notify("Erro", tostring(err), 5)
+        return false
+    end
+
+    SelectedConfig = name
+
+    UpdateDropdown()
+
+    Notify("Configurações", "Configuração salva: " .. name, 4)
+
+    return true
+end
+
+local function LoadNamedConfig(name)
+    if not PrepareFolders() then
+        Notify("Erro", "Sistema de arquivos indisponível.", 4)
+        return false
+    end
+
+    name = SanitizeName(name)
+
+    if not name then
+        Notify("Configurações", "Selecione uma configuração.", 4)
+        return false
+    end
+
+    local path = ConfigPath .. "/" .. name .. ".json"
+
+    if type(isfile) == "function" and not isfile(path) then
+        Notify("Erro", "Configuração não encontrada.", 4)
+        return false
+    end
+
+    local success, content = pcall(readfile, path)
+
+    if not success then
+        Notify("Erro", "Não foi possível ler o arquivo.", 4)
+        return false
+    end
+
+    local decodedSuccess, data = pcall(function()
+        return HttpService:JSONDecode(content)
+    end)
+
+    if not decodedSuccess or type(data) ~= "table" then
+        Notify("Erro", "Arquivo de configuração inválido.", 4)
+        return false
+    end
+
+    for key, defaultValue in pairs(Defaults) do
+        if type(data[key]) == type(defaultValue) then
+            Config[key] = data[key]
         end
-    })
-end)
+    end
 
-SafeAdd(function()
-    Tabs.FPS:AddButton({
-        Title = "Restaurar gráficos",
-        Callback = function()
-            Config.FPSBoost = false
-            Config.RemoveTextures = false
-            Config.RemoveDecals = false
-            Config.DisableShadows = false
-            Config.DisableParticles = false
-            Config.DisableFog = false
+    SelectedConfig = name
 
-            RestoreGraphics()
-        end
-    })
-end)
+    Notify("Configurações", "Carregando: " .. name, 4)
 
--- configuração 
+    return true
+end
 
-SafeAdd(function()
-    Tabs.Config:AddButton({
-        Title = "Restaurar personagem",
-        Callback = function()
-            SetNoclip(false)
+local function DeleteNamedConfig(name)
+    if not PrepareFolders() or type(delfile) ~= "function" then
+        Notify("Erro", "Seu executor não oferece suporte à exclusão de arquivos.", 5)
+        return false
+    end
 
-            Config.Speed = false
-            Config.Jump = false
-            Config.AirSpeed = false
-            Config.WallClimb = false
-        end
-    })
-end)
+    name = SanitizeName(name)
 
-SafeAdd(function()
-    Tabs.Config:AddButton({
-        Title = "Fechar Hub",
-        Callback = function()
-            Running = false
+    if not name then
+        Notify("Configurações", "Selecione uma configuração.", 4)
+        return false
+    end
 
-            SetNoclip(false)
-            RemoveESP()
-            RestoreGraphics()
-            SetFullbright(false)
+    local path = ConfigPath .. "/" .. name .. ".json"
 
-            for _, connection in ipairs(Connections) do
-                pcall(function()
-                    connection:Disconnect()
-                end)
-            end
+    local success, err = pcall(delfile, path)
 
-            DashGUI:Destroy()
-            Fluent:Destroy()
-        end
-    })
-end)
+    if not success then
+        Notify("Erro", tostring(err), 5)
+        return false
+    end
 
--- limpar registro
+    if SelectedConfig == name then
+        SelectedConfig = nil
+    end
 
-if getgenv then
-    getgenv().ApeVanguardCleanup = function()
-        Running = false
+    UpdateDropdown()
 
-        SetNoclip(false)
-        RemoveESP()
-        RestoreGraphics()
+    Notify("Configurações", "Configuração excluída: " .. name, 4)
 
-        for _, connection in ipairs(Connections) do
+    return true
+end
+
+--==================================================
+-- APPLY CONFIGURATION
+--==================================================
+
+local OptionMap = {
+    ESP = "ESP",
+    Fullbright = "Fullbright",
+    ForceFOV = "FOV",
+    FOV = "FOVValue",
+
+    Speed = "Speed",
+    SpeedValue = "SpeedValue",
+
+    Jump = "Jump",
+    JumpValue = "JumpValue",
+
+    AirSpeed = "AirSpeed",
+    AirSpeedValue = "AirSpeedValue",
+    AirControl = "AirControl",
+
+    Noclip = "Noclip",
+
+    WallClimb = "WallClimb",
+    ClimbSpeed = "ClimbSpeed",
+
+    DashSpeed = "DashSpeed",
+    DashCooldown = "DashCooldown",
+
+    AntiAFK = "AntiAFK",
+
+    FPSBoost = "FPSBoost",
+    RemoveTextures = "Textures",
+    RemoveDecals = "Decals",
+    DisableShadows = "Shadows",
+    DisableParticles = "Particles",
+    DisableFog = "Fog",
+
+    FPSCounter = "FPSCounter"
+}
+
+local function ApplyAllSettings()
+    for configKey, optionKey in pairs(OptionMap) do
+        local option = Fluent.Options[optionKey]
+
+        if option and option.SetValue then
             pcall(function()
-                connection:Disconnect()
+                option:SetValue(Config[configKey])
             end)
         end
+    end
 
-        pcall(function()
-            DashGUI:Destroy()
-            Fluent:Destroy()
-        end)
+    ApplyLighting()
+    ApplyGraphics()
+
+    SetNoclip(Config.Noclip)
+
+    if not Config.ESP then
+        RemoveESP()
+    else
+        UpdateESP()
+    end
+
+    CreateFPSCounter()
+
+    Notify("APE VANGUARD", "Configuração aplicada.", 4)
+end
+
+local function LoadAndApply(name)
+    if LoadNamedConfig(name) then
+        ApplyAllSettings()
     end
 end
 
-Fluent:Notify({
-    Title = "gorila tag ",
-    Content = "Hub carregado! Obrigado por usar.",
-    Duration = 5
+--==================================================
+-- VISUAL TAB
+--==================================================
+
+Tabs.Visual:AddSection("ESP")
+
+Tabs.Visual:AddToggle("ESP", {
+    Title = "ESP de NPCs",
+    Default = Config.ESP,
+    Callback = function(value)
+        Config.ESP = value
+
+        if not value then
+            RemoveESP()
+        else
+            UpdateESP()
+        end
+    end
 })
 
+Tabs.Visual:AddSection("Lighting")
+
+Tabs.Visual:AddToggle("Fullbright", {
+    Title = "Fullbright",
+    Default = Config.Fullbright,
+    Callback = function(value)
+        Config.Fullbright = value
+        ApplyLighting()
+    end
+})
+
+Tabs.Visual:AddToggle("FOV", {
+    Title = "Forçar FOV",
+    Default = Config.ForceFOV,
+    Callback = function(value)
+        Config.ForceFOV = value
+
+        if not value and Workspace.CurrentCamera then
+            Workspace.CurrentCamera.FieldOfView = OriginalFOV
+        end
+    end
+})
+
+Tabs.Visual:AddSlider("FOVValue", {
+    Title = "Valor do FOV",
+    Default = Config.FOV,
+    Min = 40,
+    Max = 120,
+    Rounding = 0,
+    Callback = function(value)
+        Config.FOV = value
+    end
+})
+
+--==================================================
+-- PLAYER TAB
+--==================================================
+
+Tabs.Player:AddSection("Movement")
+
+Tabs.Player:AddToggle("Speed", {
+    Title = "Speed",
+    Default = Config.Speed,
+    Callback = function(value)
+        Config.Speed = value
+    end
+})
+
+Tabs.Player:AddSlider("SpeedValue", {
+    Title = "Velocidade",
+    Default = Config.SpeedValue,
+    Min = 16,
+    Max = 200,
+    Rounding = 0,
+    Callback = function(value)
+        Config.SpeedValue = value
+    end
+})
+
+Tabs.Player:AddToggle("Jump", {
+    Title = "Super Jump",
+    Default = Config.Jump,
+    Callback = function(value)
+        Config.Jump = value
+    end
+})
+
+Tabs.Player:AddSlider("JumpValue", {
+    Title = "Força do pulo",
+    Default = Config.JumpValue,
+    Min = 50,
+    Max = 300,
+    Rounding = 0,
+    Callback = function(value)
+        Config.JumpValue = value
+    end
+})
+
+Tabs.Player:AddToggle("AirSpeed", {
+    Title = "Air Speed",
+    Default = Config.AirSpeed,
+    Callback = function(value)
+        Config.AirSpeed = value
+    end
+})
+
+Tabs.Player:AddSlider("AirSpeedValue", {
+    Title = "Velocidade no ar",
+    Default = Config.AirSpeedValue,
+    Min = 16,
+    Max = 200,
+    Rounding = 0,
+    Callback = function(value)
+        Config.AirSpeedValue = value
+    end
+})
+
+Tabs.Player:AddToggle("AirControl", {
+    Title = "Air Control",
+    Default = Config.AirControl,
+    Callback = function(value)
+        Config.AirControl = value
+    end
+})
+
+--==================================================
+-- MOVEMENT TAB
+--==================================================
+
+Tabs.Movement:AddSection("Dash")
+
+Tabs.Movement:AddSlider("DashSpeed", {
+    Title = "Dash Speed",
+    Default = Config.DashSpeed,
+    Min = 50,
+    Max = 300,
+    Rounding = 0,
+    Callback = function(value)
+        Config.DashSpeed = value
+    end
+})
+
+Tabs.Movement:AddSlider("DashCooldown", {
+    Title = "Dash Cooldown",
+    Default = Config.DashCooldown,
+    Min = 0,
+    Max = 5,
+    Rounding = 1,
+    Callback = function(value)
+        Config.DashCooldown = value
+    end
+})
+
+Tabs.Movement:AddButton({
+    Title = "Executar Dash",
+    Description = "Atalho: Q",
+    Callback = Dash
+})
+
+Tabs.Movement:AddSection("Noclip")
+
+Tabs.Movement:AddToggle("Noclip", {
+    Title = "Noclip",
+    Default = Config.Noclip,
+    Callback = function(value)
+        SetNoclip(value)
+    end
+})
+
+Tabs.Movement:AddParagraph({
+    Title = "Atalhos",
+    Content = "Q = Dash\nN = Noclip\nE = ESP\nRightControl = Minimizar interface"
+})
+
+Tabs.Movement:AddSection("Wall Climb")
+
+Tabs.Movement:AddToggle("WallClimb", {
+    Title = "Wall Climb",
+    Default = Config.WallClimb,
+    Callback = function(value)
+        Config.WallClimb = value
+    end
+})
+
+Tabs.Movement:AddSlider("ClimbSpeed", {
+    Title = "Climb Speed",
+    Default = Config.ClimbSpeed,
+    Min = 10,
+    Max = 150,
+    Rounding = 0,
+    Callback = function(value)
+        Config.ClimbSpeed = value
+    end
+})
+
+--==================================================
+-- SURVIVAL TAB
+--==================================================
+
+Tabs.Survival:AddToggle("AntiAFK", {
+    Title = "Anti AFK",
+    Default = Config.AntiAFK,
+    Callback = function(value)
+        Config.AntiAFK = value
+    end
+})
+
+--==================================================
+-- PERFORMANCE TAB
+--==================================================
+
+Tabs.Performance:AddSection("FPS Boost")
+
+Tabs.Performance:AddToggle("FPSBoost", {
+    Title = "FPS Boost",
+    Default = Config.FPSBoost,
+    Callback = function(value)
+        Config.FPSBoost = value
+        ApplyGraphics()
+    end
+})
+
+Tabs.Performance:AddToggle("Textures", {
+    Title = "Remove Textures",
+    Default = Config.RemoveTextures,
+    Callback = function(value)
+        Config.RemoveTextures = value
+        ApplyGraphics()
+    end
+})
+
+Tabs.Performance:AddToggle("Decals", {
+    Title = "Remove Decals",
+    Default = Config.RemoveDecals,
+    Callback = function(value)
+        Config.RemoveDecals = value
+        ApplyGraphics()
+    end
+})
+
+Tabs.Performance:AddToggle("Shadows", {
+    Title = "Disable Shadows",
+    Default = Config.DisableShadows,
+    Callback = function(value)
+        Config.DisableShadows = value
+        ApplyLighting()
+    end
+})
+
+Tabs.Performance:AddToggle("Particles", {
+    Title = "Disable Particles",
+    Default = Config.DisableParticles,
+    Callback = function(value)
+        Config.DisableParticles = value
+        ApplyGraphics()
+    end
+})
+
+Tabs.Performance:AddToggle("Fog", {
+    Title = "Disable Fog",
+    Default = Config.DisableFog,
+    Callback = function(value)
+        Config.DisableFog = value
+        ApplyLighting()
+    end
+})
+
+Tabs.Performance:AddToggle("FPSCounter", {
+    Title = "FPS Counter",
+    Default = Config.FPSCounter,
+    Callback = function(value)
+        Config.FPSCounter = value
+        CreateFPSCounter()
+    end
+})
+
+--==================================================
+-- CONFIGURATION TAB
+--==================================================
+
+Tabs.Configurations:AddSection("Gerenciador de configurações")
+
+Tabs.Configurations:AddParagraph({
+    Title = "Configurações salvas",
+    Content = "Crie configurações diferentes com nomes personalizados. Você pode carregar ou excluir cada uma individualmente."
+})
+
+Tabs.Configurations:AddInput("ConfigNameInput", {
+    Title = "Nome da configuração",
+    Default = "",
+    Placeholder = "Exemplo: MinhaConfig",
+    Numeric = false,
+    Finished = false,
+    Callback = function(value)
+        -- Nome utilizado pelos botões abaixo.
+    end
+})
+
+local ConfigNameInput = ""
+
+local inputOption = Fluent.Options.ConfigNameInput
+
+if inputOption then
+    ConfigNameInput = inputOption.Value or ""
+end
+
+Tabs.Configurations:AddDropdown("ConfigSelector", {
+    Title = "Selecionar configuração",
+    Values = GetConfigFiles(),
+    Multi = false,
+    Default = nil,
+    Callback = function(value)
+        SelectedConfig = value
+    end
+})
+
+ConfigDropdown = Fluent.Options.ConfigSelector
+
+Tabs.Configurations:AddButton({
+    Title = "Salvar configuração",
+    Description = "Salva as configurações atuais com o nome digitado.",
+    Callback = function()
+        local option = Fluent.Options.ConfigNameInput
+        local name = option and option.Value or ""
+
+        SaveNamedConfig(name)
+    end
+})
+
+Tabs.Configurations:AddButton({
+    Title = "Carregar configuração selecionada",
+    Callback = function()
+        if not SelectedConfig then
+            Notify("Configurações", "Selecione uma configuração primeiro.", 4)
+            return
+        end
+
+        LoadAndApply(SelectedConfig)
+    end
+})
+
+Tabs.Configurations:AddButton({
+    Title = "Excluir configuração selecionada",
+    Callback = function()
+        if not SelectedConfig then
+            Notify("Configurações", "Selecione uma configuração primeiro.", 4)
+            return
+        end
+
+        DeleteNamedConfig(SelectedConfig)
+    end
+})
+
+Tabs.Configurations:AddButton({
+    Title = "Atualizar lista",
+    Callback = function()
+        local files = UpdateDropdown()
+
+        Notify(
+            "Configurações",
+            tostring(#files) .. " configuração(ões) encontrada(s).",
+            4
+        )
+    end
+})
+
+Tabs.Configurations:AddSection("Configuração padrão")
+
+Tabs.Configurations:AddButton({
+    Title = "Restaurar padrões",
+    Description = "Desativa as funções e restaura os valores padrão.",
+    Callback = function()
+        ResetTable(Config, Defaults)
+        ApplyAllSettings()
+    end
+})
+
+--==================================================
+-- CLEANUP
+--==================================================
+
+local function Cleanup()
+    if not Running then
+        return
+    end
+
+    Running = false
+
+    Config.ESP = false
+    Config.Noclip = false
+    Config.WallClimb = false
+    Config.Speed = false
+    Config.Jump = false
+
+    RemoveESP()
+    SetNoclip(false)
+    RestoreMovement()
+    RestoreGraphics()
+
+    Config.Fullbright = false
+    Config.DisableShadows = false
+    Config.DisableFog = false
+
+    ApplyLighting()
+
+    if Workspace.CurrentCamera then
+        Workspace.CurrentCamera.FieldOfView = OriginalFOV
+    end
+
+    if DashGui then
+        DashGui:Destroy()
+    end
+
+    if FPSGui then
+        FPSGui:Destroy()
+    end
+
+    for _, connection in ipairs(Connections) do
+        pcall(function()
+            connection:Disconnect()
+        end)
+    end
+
+    table.clear(Connections)
+
+    pcall(function()
+        Fluent:Destroy()
+    end)
+
+    Env.APE_VANGUARD_CLEANUP = nil
+
+    print("[APE VANGUARD] Cleanup completed.")
+end
+
+Env.APE_VANGUARD_CLEANUP = Cleanup
+
+--==================================================
+-- INITIALIZATION
+--==================================================
+
+ApplyLighting()
+ApplyGraphics()
+UpdateDropdown()
+
 Window:SelectTab(1)
+
+Notify(
+    "APE VANGUARD HUB",
+    "V7.1 ULTIMATE carregado com sucesso!",
+    6
+)
+
+print("APE VANGUARD HUB V7.1 ULTIMATE LOADED")
